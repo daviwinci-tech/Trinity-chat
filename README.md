@@ -15,6 +15,10 @@
   <img src="https://img.shields.io/badge/Backend-Supabase-3ECF8E.svg" alt="Supabase"/>
 </p>
 
+<p align="center">
+  <b>Autor:</b> <a href="https://david.windsdl.cz">David Windšedl</a> (<a href="https://david.windsdl.cz">david.windsdl.cz</a>)
+</p>
+
 ---
 
 # Trinity Chat 🚀🤖
@@ -53,6 +57,19 @@ Po podržení prstu na libovolné zprávě se otevře nabídka akcí:
 * **Material Design 3**: Moderní, čisté rozhraní inspirované špičkovými messaging aplikacemi (Telegram, Discord, WhatsApp).
 * **Dark Mode**: Plná podpora světelného, tmavého a systémového režimu.
 * **Interaktivní demo data**: Aplikace obsahuje předpřipravené uživatele (David, Pavel, Gemini AI) a ukázkovou skupinu „Vývoj projektu“ pro okamžité vyzkoušení.
+
+---
+
+## 🛠️ Využité technologie
+
+* **Jazyk**: Kotlin (100% nativní vývoj)
+* **UI Framework**: Jetpack Compose, Material Design 3 (Dynamic Color)
+* **Architektura & Stav**: MVVM, Kotlin Coroutines, StateFlow, State Hoisting
+* **Navigace**: Navigation Compose (Type-safe routing)
+* **Backend & Databáze**: Supabase (PostgreSQL, Supabase Auth, Row Level Security, Supabase Storage, Realtime)
+* **Umělá inteligence**: Google Gemini API (volané přes zabezpečené Supabase Edge Functions / Deno)
+* **Testování**: Robolectric, Roborazzi (lokální JVM a screenshot testování)
+* **Zobrazení obrázků**: Coil Compose
 
 ---
 
