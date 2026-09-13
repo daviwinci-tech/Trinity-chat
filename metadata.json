@@ -1,0 +1,7 @@
+{
+  "name": "Trinity Chat",
+  "description": "Modern Android chat app combining peer messaging with Gemini AI participant, Supabase backend, and Edge Functions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
