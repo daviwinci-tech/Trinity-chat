@@ -50,7 +50,16 @@ class TrinityViewModel : ViewModel() {
     }
 
     fun logout() {
-        repository.logout()
+        viewModelScope.launch {
+            repository.logout()
+        }
+    }
+
+    fun checkSession(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val isLoggedIn = repository.checkSession()
+            onResult(isLoggedIn)
+        }
     }
 
     fun sendMessage(conversationId: String, content: String, replyTo: String? = null) {

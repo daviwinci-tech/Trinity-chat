@@ -13,9 +13,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import com.example.viewmodel.TrinityViewModel
 
 @Composable
 fun SplashScreen(
+    viewModel: TrinityViewModel,
     onNavigateToLogin: () -> Unit,
     onNavigateToMain: () -> Unit
 ) {
@@ -31,9 +33,14 @@ fun SplashScreen(
     )
 
     LaunchedEffect(key1 = true) {
-        delay(1500)
-        // Check if user is logged in (here we default to main for instant gorgeous preview, or login)
-        onNavigateToMain()
+        delay(1200)
+        viewModel.checkSession { isLoggedIn ->
+            if (isLoggedIn) {
+                onNavigateToMain()
+            } else {
+                onNavigateToLogin()
+            }
+        }
     }
 
     Box(

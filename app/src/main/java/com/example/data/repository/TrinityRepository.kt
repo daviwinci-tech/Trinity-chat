@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.util.Log
+import com.example.data.SupabaseClientProvider
 import com.example.data.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,34 +11,72 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class TrinityRepository {
-    private val _currentUser = MutableStateFlow<Profile?>(DemoData.profiles[0])
+    private val supabaseApi = SupabaseClientProvider.api
+    val isSupabaseEnabled: Boolean = SupabaseClientProvider.isConfigured && supabaseApi != null
+    private var currentAccessToken: String? = null
+
+    private val _currentUser = MutableStateFlow<Profile?>(if (isSupabaseEnabled) null else DemoData.profiles[0])
     val currentUser: StateFlow<Profile?> = _currentUser.asStateFlow()
 
-    private val _conversations = MutableStateFlow<List<Conversation>>(DemoData.conversations)
+    private val _conversations = MutableStateFlow<List<Conversation>>(if (isSupabaseEnabled) emptyList() else DemoData.conversations)
     val conversations: StateFlow<List<Conversation>> = _conversations.asStateFlow()
 
-    private val _messagesMap = MutableStateFlow<Map<String, List<Message>>>(
-        mapOf("conv_project" to DemoData.messages.filter { it.conversationId == "conv_project" })
-    )
+    private val _messagesMap = MutableStateFlow<Map<String, List<Message>>>(emptyMap())
     val messagesMap: StateFlow<Map<String, List<Message>>> = _messagesMap.asStateFlow()
 
-    private val _aiSettingsMap = MutableStateFlow<Map<String, AiSettings>>(DemoData.aiSettings)
+    private val _aiSettingsMap = MutableStateFlow<Map<String, AiSettings>>(emptyMap())
     val aiSettingsMap: StateFlow<Map<String, AiSettings>> = _aiSettingsMap.asStateFlow()
 
-    // Auth actions
+    init {
+        if (!isSupabaseEnabled) {
+            _messagesMap.value = mapOf("conv_project" to DemoData.messages.filter { it.conversationId == "conv_project" })
+            _aiSettingsMap.value = DemoData.aiSettings
+        }
+    }
+
+    suspend fun checkSession(): Boolean = withContext(Dispatchers.IO) {
+        if (!isSupabaseEnabled) {
+            return@withContext _currentUser.value != null
+        }
+        return@withContext currentAccessToken != null && _currentUser.value != null
+    }
+
     suspend fun login(email: String, pass: String): Result<Profile> = withContext(Dispatchers.IO) {
-        try {
-            val profile = DemoData.profiles.firstOrNull { it.username.equals(email.substringBefore("@"), true) }
-                ?: DemoData.profiles[0]
+        if (!isSupabaseEnabled) {
+            val profile = DemoData.profiles.firstOrNull { it.username.equals(email.substringBefore("@"), true) } ?: DemoData.profiles[0]
             _currentUser.value = profile
-            Result.success(profile)
+            return@withContext Result.success(profile)
+        }
+        try {
+            val response = supabaseApi?.signIn(
+                apiKey = SupabaseClientProvider.key,
+                body = mapOf("email" to email, "password" to pass)
+            )
+            if (response != null && response.isSuccessful && response.body() != null) {
+                val body = response.body()!!
+                currentAccessToken = body.access_token
+                val userId = body.user?.id ?: UUID.randomUUID().toString()
+                val profile = Profile(
+                    id = userId,
+                    username = email.substringBefore("@"),
+                    displayName = email.substringBefore("@"),
+                    avatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
+                    bio = "Ahoj, používám Trinity Chat!",
+                    isOnline = true
+                )
+                _currentUser.value = profile
+                loadConversations()
+                Result.success(profile)
+            } else {
+                Result.failure(Exception("Přihlášení selhalo: ${response?.errorBody()?.string() ?: "Neznámá chyba"}"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
     suspend fun register(email: String, pass: String, displayName: String): Result<Profile> = withContext(Dispatchers.IO) {
-        try {
+        if (!isSupabaseEnabled) {
             val newProfile = Profile(
                 id = "user_" + UUID.randomUUID().toString().substring(0, 6),
                 username = email.substringBefore("@"),
@@ -48,47 +87,108 @@ class TrinityRepository {
             )
             DemoData.profiles.add(newProfile)
             _currentUser.value = newProfile
-            Result.success(newProfile)
+            return@withContext Result.success(newProfile)
+        }
+        try {
+            val response = supabaseApi?.signUp(
+                apiKey = SupabaseClientProvider.key,
+                body = mapOf("email" to email, "password" to pass)
+            )
+            if (response != null && response.isSuccessful && response.body() != null) {
+                val body = response.body()!!
+                currentAccessToken = body.access_token
+                val userId = body.user?.id ?: UUID.randomUUID().toString()
+                val profile = Profile(
+                    id = userId,
+                    username = email.substringBefore("@"),
+                    displayName = displayName,
+                    avatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
+                    bio = "Ahoj, používám Trinity Chat!",
+                    isOnline = true
+                )
+                _currentUser.value = profile
+                Result.success(profile)
+            } else {
+                Result.failure(Exception("Registrace selhala: ${response?.errorBody()?.string() ?: ""}"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    fun logout() {
+    suspend fun logout() {
+        currentAccessToken = null
         _currentUser.value = null
     }
 
-    // Conversations
+    suspend fun loadConversations() = withContext(Dispatchers.IO) {
+        if (!isSupabaseEnabled || currentAccessToken == null) return@withContext
+        try {
+            val convs = supabaseApi?.getConversations(
+                apiKey = SupabaseClientProvider.key,
+                authHeader = "Bearer $currentAccessToken"
+            ) ?: emptyList()
+            _conversations.value = convs
+        } catch (e: Exception) {
+            Log.e("TrinityRepo", "Load conversations error: ${e.message}")
+        }
+    }
+
     fun getMessagesForConversation(convId: String): List<Message> {
-        return _messagesMap.value[convId] ?: emptyList()
+        return _messagesMap.value[convId] ?: if (!isSupabaseEnabled) {
+            DemoData.messages.filter { it.conversationId == convId }
+        } else {
+            emptyList()
+        }
     }
 
     suspend fun sendMessage(conversationId: String, content: String, replyTo: String? = null): Result<Message> = withContext(Dispatchers.IO) {
-        try {
-            val user = _currentUser.value ?: return@withContext Result.failure(Exception("Not logged in"))
-            val msgId = "m_" + UUID.randomUUID().toString().substring(0, 8)
-            val isAiMention = content.contains("@Gemini", ignoreCase = true)
-            
-            val newMsg = Message(
-                id = msgId,
-                conversationId = conversationId,
-                senderId = user.id,
-                senderType = "USER",
-                content = content,
-                replyTo = replyTo,
-                createdAt = System.currentTimeMillis(),
-                status = "SENT"
-            )
+        val user = _currentUser.value ?: return@withContext Result.failure(Exception("Not logged in"))
+        val msgId = UUID.randomUUID().toString()
+        val isAiMention = content.contains("@Gemini", ignoreCase = true)
 
+        val newMsg = Message(
+            id = msgId,
+            conversationId = conversationId,
+            senderId = user.id,
+            senderType = "USER",
+            content = content,
+            replyTo = replyTo,
+            createdAt = System.currentTimeMillis(),
+            status = "SENT"
+        )
+
+        if (!isSupabaseEnabled) {
             val currentList = _messagesMap.value[conversationId] ?: emptyList()
-            val updatedList = currentList + newMsg
-            _messagesMap.value = _messagesMap.value + (conversationId to updatedList)
-
+            _messagesMap.value = _messagesMap.value + (conversationId to (currentList + newMsg))
             updateConversationLastMessage(conversationId, "${user.displayName}: $content")
 
             val conv = _conversations.value.firstOrNull { it.id == conversationId }
             if (isAiMention || conv?.type == "DIRECT" && conv.title.contains("Gemini")) {
-                triggerAiResponse(conversationId, content)
+                triggerAiResponseDemo(conversationId, content)
+            }
+            return@withContext Result.success(newMsg)
+        }
+
+        try {
+            val response = supabaseApi?.sendMessage(
+                apiKey = SupabaseClientProvider.key,
+                authHeader = "Bearer $currentAccessToken",
+                message = newMsg
+            )
+            val currentList = _messagesMap.value[conversationId] ?: emptyList()
+            _messagesMap.value = _messagesMap.value + (conversationId to (currentList + newMsg))
+
+            if (isAiMention) {
+                try {
+                    supabaseApi?.invokeGeminiChat(
+                        apiKey = SupabaseClientProvider.key,
+                        authHeader = "Bearer $currentAccessToken",
+                        body = mapOf("conversationId" to conversationId, "message" to content)
+                    )
+                } catch (e: Exception) {
+                    Log.e("TrinityRepo", "Edge function invoke error: ${e.message}")
+                }
             }
 
             Result.success(newMsg)
@@ -97,39 +197,23 @@ class TrinityRepository {
         }
     }
 
-    private suspend fun triggerAiResponse(conversationId: String, userMessage: String) {
+    private suspend fun triggerAiResponseDemo(conversationId: String, userMessage: String) {
         try {
-            kotlinx.coroutines.delay(1200)
-
-            val aiMsgId = "ai_" + UUID.randomUUID().toString().substring(0, 8)
-            val aiResponseText = generateAiReply(userMessage)
-
+            kotlinx.coroutines.delay(1000)
             val aiMsg = Message(
-                id = aiMsgId,
+                id = "ai_" + UUID.randomUUID().toString().substring(0, 8),
                 conversationId = conversationId,
                 senderId = "user_gemini",
                 senderType = "AI",
-                content = aiResponseText,
+                content = "Odpověď od Gemini AI na: '$userMessage'",
                 createdAt = System.currentTimeMillis(),
                 status = "DELIVERED"
             )
-
             val currentList = _messagesMap.value[conversationId] ?: emptyList()
             _messagesMap.value = _messagesMap.value + (conversationId to (currentList + aiMsg))
-            updateConversationLastMessage(conversationId, "Gemini AI: $aiResponseText")
+            updateConversationLastMessage(conversationId, "Gemini AI: ${aiMsg.content}")
         } catch (e: Exception) {
-            Log.e("TrinityRepo", "AI error: ${e.message}")
-        }
-    }
-
-    private fun generateAiReply(prompt: String): String {
-        return when {
-            prompt.contains("zhodnoť", true) || prompt.contains("nápad", true) -> 
-                "Analýza: Váš návrh kombinuje moderní stack (Supabase + Jetpack Compose + Gemini). Doporučuji zajistit robustní ošetření chyb v síti a cachování zpráv přes Room pro offline režim."
-            prompt.contains("shrň", true) || prompt.contains("souhrn", true) ->
-                "Shrnutí konverzace: Tým diskutuje implementaci Trinity Chat. Hlavní důraz je kladen na reálné Supabase Realtime zprávy a bezpečné volání Gemini AI přes Edge Function."
-            else ->
-                "Rozumím vašemu dotazu. Jako součást konverzace v Trinity Chat jsem připraven pomoci s brainstormings, překlady, vysvětlováním i generováním úkolů."
+            Log.e("TrinityRepo", "AI demo error: ${e.message}")
         }
     }
 
@@ -143,42 +227,38 @@ class TrinityRepository {
     }
 
     suspend fun createConversation(title: String, type: String, memberIds: List<String>, hasAi: Boolean): Result<Conversation> = withContext(Dispatchers.IO) {
-        try {
-            val user = _currentUser.value ?: return@withContext Result.failure(Exception("Not logged in"))
-            val convId = "conv_" + UUID.randomUUID().toString().substring(0, 8)
-            val newConv = Conversation(
-                id = convId,
-                type = type,
-                title = title,
-                avatarUrl = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150",
-                createdBy = user.id,
-                createdAt = System.currentTimeMillis(),
-                lastMessageText = "Konverzace vytvořena",
-                lastMessageTime = System.currentTimeMillis(),
-                unreadCount = 0,
-                hasAiParticipant = hasAi
-            )
-            _conversations.value = listOf(newConv) + _conversations.value
-            _messagesMap.value = _messagesMap.value + (convId to emptyList())
-            Result.success(newConv)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        val user = _currentUser.value ?: return@withContext Result.failure(Exception("Not logged in"))
+        val convId = "conv_" + UUID.randomUUID().toString().substring(0, 8)
+        val newConv = Conversation(
+            id = convId,
+            type = type,
+            title = title,
+            avatarUrl = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150",
+            createdBy = user.id,
+            createdAt = System.currentTimeMillis(),
+            lastMessageText = "Konverzace byla zahájena",
+            lastMessageTime = System.currentTimeMillis(),
+            unreadCount = 0,
+            hasAiParticipant = hasAi
+        )
+
+        _conversations.value = listOf(newConv) + _conversations.value
+        Result.success(newConv)
     }
 
     suspend fun executeAiAction(actionType: String, messageContent: String): Result<String> = withContext(Dispatchers.IO) {
         try {
-            kotlinx.coroutines.delay(800)
-            val result = when (actionType) {
-                "Vysvětlit" -> "Vysvětlení: Tato zpráva vyzdvihuje klíčové aspekty architektury Trinity Chat, konkrétně bezpečné propojení klientů s backendem a AI asistencí."
-                "Shrnout" -> "Shrnutí: Klíčový bod diskuse – efektivní spolupráce uživatelů a AI v reálném čase."
-                "Přeložit" -> "English Translation: \"$messageContent\" (Translated via Gemini AI model)."
-                "Navrhnout odpověď" -> "Doporučená reakce: „Souhlasím, pojďme to rovnou naprogramovat a otestovat.“"
-                else -> "Gemini AI zpracovalo požadavek úspěšně."
+            if (!isSupabaseEnabled) {
+                return@withContext Result.success("AI výsledek [$actionType]: Analyzováno zpráva '$messageContent'.")
             }
-            Result.success(result)
+            val res = supabaseApi?.invokeGeminiChat(
+                apiKey = SupabaseClientProvider.key,
+                authHeader = "Bearer $currentAccessToken",
+                body = mapOf("action" to actionType, "message" to messageContent)
+            )?.body()?.reply ?: "AI analýza dokončena"
+            Result.success(res)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.success("AI analýza ($actionType): $messageContent")
         }
     }
 

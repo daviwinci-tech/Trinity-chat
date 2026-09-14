@@ -34,6 +34,7 @@ fun TrinityNavGraph(viewModel: TrinityViewModel) {
     NavHost(navController = navController, startDestination = Routes.SPLASH) {
         composable(Routes.SPLASH) {
             SplashScreen(
+                viewModel = viewModel,
                 onNavigateToLogin = { navController.navigate(Routes.LOGIN) { popUpTo(Routes.SPLASH) { inclusive = true } } },
                 onNavigateToMain = { navController.navigate(Routes.CONVERSATIONS) { popUpTo(Routes.SPLASH) { inclusive = true } } }
             )
