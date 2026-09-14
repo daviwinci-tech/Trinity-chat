@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <b>Autor:</b> <a href="https://david.windsdl.cz">David Windšedl</a> (<a href="https://david.windsdl.cz">david.windsdl.cz</a>)
+  <b>Autor:</b> <a href="https://david.windsedl.cz">David Windšedl</a> (<a href="https://david.windsedl.cz">david.windsedl.cz</a>)
 </p>
 
 ---
