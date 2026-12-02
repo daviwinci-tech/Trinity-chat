@@ -43,13 +43,17 @@ fun TrinityNavGraph(viewModel: TrinityViewModel) {
             LoginScreen(
                 viewModel = viewModel,
                 onLoginSuccess = { navController.navigate(Routes.CONVERSATIONS) { popUpTo(Routes.LOGIN) { inclusive = true } } },
-                onNavigateToRegister = { navController.navigate(Routes.REGISTER) }
+                onNavigateToRegister = {
+                    viewModel.clearError()
+                    navController.navigate(Routes.REGISTER)
+                }
             )
         }
         composable(Routes.REGISTER) {
             RegisterScreen(
                 viewModel = viewModel,
                 onRegisterSuccess = { navController.navigate(Routes.CONVERSATIONS) { popUpTo(Routes.LOGIN) { inclusive = true } } },
+                onNavigateToLogin = { navController.popBackStack() },
                 onBack = { navController.popBackStack() }
             )
         }

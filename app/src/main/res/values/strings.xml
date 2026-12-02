@@ -1,4 +1,15 @@
 <resources>
     <string name="app_name">Trinity Chat</string>
+    <string name="app_tagline">Hybridní chat s Gemini AI v reálném čase</string>
+    <string name="action_back">Zpět</string>
+    <string name="action_send">Odeslat</string>
+    <string name="action_reply">Odpovědět</string>
+    <string name="action_save">Uložit změny</string>
+    <string name="ai_thinking">Gemini AI přemýšlí…</string>
+    <string name="ai_mention_hint">Zmínit @Gemini</string>
+    <string name="message_placeholder">Napište zprávu nebo @Gemini…</string>
+    <string name="no_conversations">Zatím žádné konverzace</string>
+    <string name="no_messages">Zatím žádné zprávy. Začněte konverzaci!</string>
+    <string name="profile_saved">Profil byl úspěšně aktualizován</string>
+    <string name="ai_settings_saved">Nastavení AI uloženo</string>
 </resources>
-

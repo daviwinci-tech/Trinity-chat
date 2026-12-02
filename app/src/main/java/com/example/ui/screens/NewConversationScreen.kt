@@ -1,13 +1,17 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.viewmodel.TrinityViewModel
@@ -23,78 +27,112 @@ fun NewConversationScreen(
     var isGroup by remember { mutableStateOf(false) }
     var includeAi by remember { mutableStateOf(true) }
     val currentUser by viewModel.currentUser.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 title = { Text("Nová konverzace") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("new_chat_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zpět")
                     }
                 }
             )
         }
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Text(
-                text = "Založit chat nebo skupinu",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Název konverzace / jméno kontaktu") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Skupinový chat", style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = isGroup, onCheckedChange = { isGroup = it })
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Zahrnout Gemini AI", style = MaterialTheme.typography.bodyLarge)
-                    Text("AI bude účastníkem chatu (@Gemini)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = includeAi, onCheckedChange = { includeAi = it })
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        val type = if (isGroup) "GROUP" else "DIRECT"
-                        viewModel.createConversation(title, type, listOf(currentUser?.id ?: "u1"), includeAi) { convId ->
-                            onConversationCreated(convId)
-                        }
-                    }
-                },
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Text("Vytvořit konverzaci")
+                Text(
+                    text = "Založit chat nebo skupinu",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Název konverzace / jméno kontaktu") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("new_chat_title_input")
+                )
+
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                ) {
+                    Column {
+                        ListItem(
+                            headlineContent = { Text("Skupinový chat") },
+                            supportingContent = { Text("Přidá kolegy a zobrazí jména autorů u zpráv") },
+                            leadingContent = { Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                            trailingContent = {
+                                Switch(
+                                    checked = isGroup,
+                                    onCheckedChange = { isGroup = it },
+                                    modifier = Modifier.testTag("new_chat_group_switch")
+                                )
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        ListItem(
+                            headlineContent = { Text("Zahrnout Gemini AI") },
+                            supportingContent = { Text("AI účastník reaguje na @Gemini") },
+                            leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
+                            trailingContent = {
+                                Switch(
+                                    checked = includeAi,
+                                    onCheckedChange = { includeAi = it },
+                                    modifier = Modifier.testTag("new_chat_ai_switch")
+                                )
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            val type = if (isGroup) "GROUP" else "DIRECT"
+                            viewModel.createConversation(
+                                title = title,
+                                type = type,
+                                memberIds = listOfNotNull(currentUser?.id),
+                                hasAi = includeAi
+                            ) { convId ->
+                                onConversationCreated(convId)
+                            }
+                        }
+                    },
+                    enabled = title.isNotBlank() && !isLoading,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("create_conversation_button")
+                ) {
+                    Text("Vytvořit konverzaci", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
